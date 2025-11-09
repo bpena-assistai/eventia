@@ -1,0 +1,498 @@
+app OpenSaaS {
+  wasp: {
+    version: "^0.18.0"
+  },
+
+  title: "My Open SaaS App",
+
+  head: [
+    "<link rel='icon' href='/favicon.ico' />",
+    "<meta charset='utf-8' />",
+    "<meta name='description' content='Your apps main description and features.' />",
+    "<meta name='author' content='Your (App) Name' />",
+    "<meta name='keywords' content='saas, solution, product, app, service' />",
+    
+    "<meta property='og:type' content='website' />",
+    "<meta property='og:title' content='Your Open SaaS App' />",
+    "<meta property='og:site_name' content='Your Open SaaS App' />",
+    "<meta property='og:url' content='https://your-saas-app.com' />",
+    "<meta property='og:description' content='Your apps main description and features.' />",
+    "<meta property='og:image' content='https://your-saas-app.com/public-banner.webp' />",
+    "<meta name='twitter:image' content='https://your-saas-app.com/public-banner.webp' />",
+    "<meta name='twitter:image:width' content='800' />",
+    "<meta name='twitter:image:height' content='400' />",
+    "<meta name='twitter:card' content='summary_large_image' />",
+    // TODO: You can put your Plausible analytics scripts below (https://docs.opensaas.sh/guides/analytics/):
+    // NOTE: Plausible does not use Cookies, so you can simply add the scripts here.
+    // Google, on the other hand, does, so you must instead add the script dynamically
+    // via the Cookie Consent component after the user clicks the "Accept" cookies button.
+    "<script defer data-domain='<your-site-id>' src='https://plausible.io/js/script.js'></script>",  // for production
+    "<script defer data-domain='<your-site-id>' src='https://plausible.io/js/script.local.js'></script>",  // for development
+  ],
+
+  // 🔐 Auth out of the box! https://wasp.sh/docs/auth/overview
+  auth: {
+    userEntity: User,
+    methods: {
+      // NOTE: If you decide to not use email auth, make sure to also delete the related routes and pages below.
+      //   (RequestPasswordReset(Route|Page), PasswordReset(Route|Page), EmailVerification(Route|Page))
+      email: {
+        fromField: {
+          name: "Eventia",
+          email: "bpena@assistai.lat"
+        },
+        emailVerification: {
+          clientRoute: EmailVerificationRoute,
+          getEmailContentFn: import { getVerificationEmailContent } from "@src/auth/email-and-pass/emails",
+        },
+        passwordReset: {
+          clientRoute: PasswordResetRoute,
+          getEmailContentFn: import { getPasswordResetEmailContent } from "@src/auth/email-and-pass/emails",
+        },
+        userSignupFields: import { getEmailUserFields } from "@src/auth/userSignupFields",
+      },
+      // Uncomment to enable Google Auth (check https://wasp.sh/docs/auth/social-auth/google for setup instructions):
+      // google: { // Guide for setting up Auth via Google
+      //   userSignupFields: import { getGoogleUserFields } from "@src/auth/userSignupFields",
+      //   configFn: import { getGoogleAuthConfig } from "@src/auth/userSignupFields",
+      // },
+      // Uncomment to enable GitHub Auth (check https://wasp.sh/docs/auth/social-auth/github for setup instructions):
+      // gitHub: {
+      //   userSignupFields: import { getGitHubUserFields } from "@src/auth/userSignupFields",
+      //   configFn: import { getGitHubAuthConfig } from "@src/auth/userSignupFields",
+      // },
+      // Uncomment to enable Discord Auth (check https://wasp.sh/docs/auth/social-auth/discord for setup instructions):
+      // discord: {
+      //   userSignupFields: import { getDiscordUserFields } from "@src/auth/userSignupFields",
+      //   configFn: import { getDiscordAuthConfig } from "@src/auth/userSignupFields"
+      // }
+    },
+    onAuthFailedRedirectTo: "/login",
+    onAuthSucceededRedirectTo: "/auth-redirect",
+  },
+
+  db: {
+    // Run `wasp db seed` to seed the database with the seed functions below:
+    seeds: [
+      // Populates the database with a bunch of fake users to work with during development.
+      import { seedMockUsers } from "@src/server/scripts/dbSeeds",
+    ]
+  },
+
+  client: {
+    rootComponent: import App from "@src/client/App",
+  },
+
+  emailSender: {
+    provider: SMTP,
+    defaultFrom: {
+      name: "Eventia",
+      email: "bpena@assistai.lat"
+    },
+  },
+}
+
+route LandingPageRoute { path: "/", to: LandingPage }
+page LandingPage {
+  component: import LandingPage from "@src/landing-page/LandingPage"
+}
+
+//#region Auth Pages
+route LoginRoute { path: "/login", to: LoginPage }
+page LoginPage {
+  component: import Login from "@src/auth/LoginPage"
+}
+
+route SignupRoute { path: "/signup", to: SignupPage }
+page SignupPage {
+  component: import { Signup } from "@src/auth/SignupPage"
+}
+
+route RequestPasswordResetRoute { path: "/request-password-reset", to: RequestPasswordResetPage }
+page RequestPasswordResetPage {
+  component: import { RequestPasswordResetPage } from "@src/auth/email-and-pass/RequestPasswordResetPage",
+}
+
+route PasswordResetRoute { path: "/password-reset", to: PasswordResetPage }
+page PasswordResetPage {
+  component: import { PasswordResetPage } from "@src/auth/email-and-pass/PasswordResetPage",
+}
+
+route EmailVerificationRoute { path: "/email-verification", to: EmailVerificationPage }
+page EmailVerificationPage {
+  component: import { EmailVerificationPage } from "@src/auth/email-and-pass/EmailVerificationPage",
+}
+
+route PostAuthRedirectRoute { path: "/auth-redirect", to: PostAuthRedirectPage }
+page PostAuthRedirectPage {
+  authRequired: true,
+  component: import PostAuthRedirect from "@src/auth/PostAuthRedirectPage"
+}
+//#endregion
+
+//#region User
+route AccountRoute { path: "/account", to: AccountPage }
+page AccountPage {
+  authRequired: true,
+  component: import Account from "@src/user/AccountPage"
+}
+
+query getPaginatedUsers {
+  fn: import { getPaginatedUsers } from "@src/user/operations",
+  entities: [User]
+}
+
+action updateIsUserAdminById {
+  fn: import { updateIsUserAdminById } from "@src/user/operations",
+  entities: [User]
+}
+//#endregion
+
+//#region Payment
+route CheckoutRoute { path: "/checkout", to: CheckoutPage }
+page CheckoutPage {
+  authRequired: true,
+  component: import Checkout from "@src/payment/CheckoutPage"
+}
+
+query getCustomerPortalUrl {
+  fn: import { getCustomerPortalUrl } from  "@src/payment/operations",
+  entities: [User]
+}
+
+action generateCheckoutSession {
+  fn: import { generateCheckoutSession } from "@src/payment/operations",
+  entities: [User]
+}
+
+api paymentsWebhook {
+  fn: import { paymentsWebhook } from "@src/payment/webhook",
+  entities: [User, Event, Order, TicketType, Ticket],
+  middlewareConfigFn: import { paymentsMiddlewareConfigFn } from "@src/payment/webhook",
+  httpRoute: (POST, "/payments-webhook")
+}
+//#endregion
+
+
+//#region Analytics
+query getDailyStats {
+  fn: import { getDailyStats } from "@src/analytics/operations",
+  entities: [User, DailyStats]
+}
+
+job dailyStatsJob {
+  executor: PgBoss,
+  perform: {
+    fn: import { calculateDailyStats } from "@src/analytics/stats"
+  },
+  schedule: {
+    cron: "0 * * * *" // every hour. useful in production
+    // cron: "* * * * *" // every minute. useful for debugging
+  },
+  entities: [User, DailyStats, Logs, PageViewSource]
+}
+//#endregion
+
+//#region Admin Dashboard
+route AdminRoute { path: "/admin", to: AnalyticsDashboardPage }
+page AnalyticsDashboardPage {
+  authRequired: true,
+  component: import AnalyticsDashboardPage from "@src/admin/dashboards/analytics/AnalyticsDashboardPage"
+}
+
+route AdminUsersRoute { path: "/admin/users", to: AdminUsersPage }
+page AdminUsersPage {
+  authRequired: true,
+  component: import AdminUsers from "@src/admin/dashboards/users/UsersDashboardPage"
+}
+
+route AdminSettingsRoute { path: "/admin/settings", to: AdminSettingsPage }
+page AdminSettingsPage {
+  authRequired: true,
+  component: import AdminSettings from "@src/admin/elements/settings/SettingsPage"
+}
+
+route AdminCalendarRoute { path: "/admin/calendar", to: AdminCalendarPage }
+page AdminCalendarPage {
+  authRequired: true,
+  component: import AdminCalendar from "@src/admin/elements/calendar/CalendarPage"
+}
+
+
+route AdminUIButtonsRoute { path: "/admin/ui/buttons", to: AdminUIButtonsPage }
+page AdminUIButtonsPage {
+  authRequired: true,
+  component: import AdminUI from "@src/admin/elements/ui-elements/ButtonsPage"
+}
+
+route NotFoundRoute { path: "*", to: NotFoundPage }
+page NotFoundPage {
+  component: import { NotFoundPage } from "@src/client/components/NotFoundPage"
+}
+//#endregion
+
+//#region Contact Form Messages
+// TODO: 
+// add functionality to allow users to send messages to admin
+// and make them accessible via the admin dashboard
+route AdminMessagesRoute { path: "/admin/messages", to: AdminMessagesPage }
+page AdminMessagesPage {
+  authRequired: true,
+  component: import AdminMessages from "@src/admin/dashboards/messages/MessagesPage"
+}
+//#endregion
+
+//#region Events
+// Event Operations
+action createEvent {
+  fn: import { createEvent } from "@src/events/operations",
+  entities: [User, Event]
+}
+
+action updateEvent {
+  fn: import { updateEvent } from "@src/events/operations",
+  entities: [User, Event]
+}
+
+action deleteEvent {
+  fn: import { deleteEvent } from "@src/events/operations",
+  entities: [User, Event]
+}
+
+action publishEvent {
+  fn: import { publishEvent } from "@src/events/operations",
+  entities: [User, Event]
+}
+
+action cancelEvent {
+  fn: import { cancelEvent } from "@src/events/operations",
+  entities: [User, Event]
+}
+
+// TicketType Operations
+action createTicketType {
+  fn: import { createTicketType } from "@src/events/operations",
+  entities: [User, Event, TicketType]
+}
+
+action updateTicketType {
+  fn: import { updateTicketType } from "@src/events/operations",
+  entities: [User, Event, TicketType]
+}
+
+action deleteTicketType {
+  fn: import { deleteTicketType } from "@src/events/operations",
+  entities: [User, Event, TicketType]
+}
+
+action toggleTicketTypeStatus {
+  fn: import { toggleTicketTypeStatus } from "@src/events/operations",
+  entities: [User, Event, TicketType]
+}
+
+// Purchase Operations
+action createPurchaseOrder {
+  fn: import { createPurchaseOrder } from "@src/events/operations",
+  entities: [User, Event, Order, TicketType, OrderItem, Ticket]
+}
+
+action processFreeOrder {
+  fn: import { processFreeOrder } from "@src/events/operations",
+  entities: [User, Event, Order, TicketType, Ticket]
+}
+
+action generateTicketsForOrder {
+  fn: import { generateTicketsForOrder } from "@src/events/operations",
+  entities: [User, Order, Ticket, TicketType, Event]
+}
+
+// Check-in Operations
+action verifyTicketQR {
+  fn: import { verifyTicketQR } from "@src/events/operations",
+  entities: [User, Ticket, Event, CheckIn]
+}
+
+action refundOrder {
+  fn: import { refundOrder } from "@src/events/operations",
+  entities: [User, Order, Event, Ticket, TicketType]
+}
+
+action downloadTicketPDF {
+  fn: import { downloadTicketPDF } from "@src/events/operations",
+  entities: [User, Ticket, Event, TicketType]
+}
+
+action createTicketAtDoor {
+  fn: import { createTicketAtDoor } from "@src/events/operations",
+  entities: [User, Event, Order, TicketType, OrderItem, Ticket]
+}
+
+action importTicketsFromCSV {
+  fn: import { importTicketsFromCSV } from "@src/events/operations",
+  entities: [User, Event, Order, TicketType, OrderItem, Ticket, EventCollaborator]
+}
+
+action resendTicketsByEmail {
+  fn: import { resendTicketsByEmail } from "@src/events/operations",
+  entities: [Order, Ticket, Event, TicketType]
+}
+
+action downloadTicketsByEmail {
+  fn: import { downloadTicketsByEmail } from "@src/events/operations",
+  entities: [Order, Ticket, Event, TicketType]
+}
+
+action addCollaborator {
+  fn: import { addCollaborator } from "@src/events/operations",
+  entities: [User, Event, EventCollaborator]
+}
+
+action removeCollaborator {
+  fn: import { removeCollaborator } from "@src/events/operations",
+  entities: [User, Event, EventCollaborator]
+}
+
+// Organizer Queries
+query getOrganizerEvents {
+  fn: import { getOrganizerEvents } from "@src/events/queries",
+  entities: [User, Event]
+}
+
+query getOrganizerDashboard {
+  fn: import { getOrganizerDashboard } from "@src/events/queries",
+  entities: [User, Event, Order, Ticket, TicketType]
+}
+
+query getEventDashboard {
+  fn: import { getEventDashboard } from "@src/events/queries",
+  entities: [User, Event, TicketType, Order, Ticket]
+}
+
+query getEventAttendees {
+  fn: import { getEventAttendees } from "@src/events/queries",
+  entities: [User, Event, Ticket, TicketType]
+}
+
+query exportEventAttendees {
+  fn: import { exportEventAttendees } from "@src/events/queries",
+  entities: [User, Event, Ticket, TicketType, CheckIn]
+}
+
+// Public Queries
+query getPublicEvent {
+  fn: import { getPublicEvent } from "@src/events/queries",
+  entities: [Event, TicketType]
+}
+
+query checkTicketAvailability {
+  fn: import { checkTicketAvailability } from "@src/events/queries",
+  entities: [Event, TicketType]
+}
+
+// Buyer Queries
+query getUserTickets {
+  fn: import { getUserTickets } from "@src/events/queries",
+  entities: [User, Ticket, Event, TicketType]
+}
+
+query getUserOrder {
+  fn: import { getUserOrder } from "@src/events/queries",
+  entities: [User, Order, Event, TicketType, Ticket]
+}
+
+query searchEventTickets {
+  fn: import { searchEventTickets } from "@src/events/queries",
+  entities: [User, Event, Ticket, TicketType, Order]
+}
+
+query getCheckInHistory {
+  fn: import { getCheckInHistory } from "@src/events/queries",
+  entities: [User, Event, Ticket, TicketType, CheckIn]
+}
+
+query getCheckInStats {
+  fn: import { getCheckInStats } from "@src/events/queries",
+  entities: [User, Event, Ticket, CheckIn]
+}
+
+query getTicketsByEmail {
+  fn: import { getTicketsByEmail } from "@src/events/queries",
+  entities: [Order, Ticket, Event, TicketType]
+}
+
+query getEventCollaborators {
+  fn: import { getEventCollaborators } from "@src/events/queries",
+  entities: [User, Event, EventCollaborator]
+}
+
+// Event Pages
+route DashboardRoute { path: "/dashboard", to: DashboardPage }
+page DashboardPage {
+  authRequired: true,
+  component: import DashboardPage from "@src/events/pages/DashboardPage"
+}
+
+route EventsListRoute { path: "/events", to: EventsListPage }
+page EventsListPage {
+  authRequired: true,
+  component: import EventsListPage from "@src/events/pages/EventsListPage"
+}
+
+route NewEventRoute { path: "/event/new", to: NewEventPage }
+page NewEventPage {
+  authRequired: true,
+  component: import NewEventPage from "@src/events/pages/NewEventPage"
+}
+
+route EventDashboardRoute { path: "/event/:eventId/dashboard", to: EventDashboardPage }
+page EventDashboardPage {
+  authRequired: true,
+  component: import EventDashboardPage from "@src/events/pages/EventDashboardPage"
+}
+
+// Public Event Pages
+route PublicEventRoute { path: "/e/:slug", to: PublicEventPage }
+page PublicEventPage {
+  component: import PublicEventPage from "@src/events/pages/PublicEventPage"
+}
+
+route PurchaseSuccessRoute { path: "/order/:orderId/success", to: PurchaseSuccessPage }
+page PurchaseSuccessPage {
+  component: import PurchaseSuccessPage from "@src/events/pages/PurchaseSuccessPage"
+}
+
+route MyTicketsRoute { path: "/my-tickets", to: MyTicketsPage }
+page MyTicketsPage {
+  authRequired: true,
+  component: import MyTicketsPage from "@src/events/pages/MyTicketsPage"
+}
+
+// Check-in Pages
+route CheckInSelectEventRoute { path: "/check-in", to: CheckInSelectEventPage }
+page CheckInSelectEventPage {
+  authRequired: true,
+  component: import CheckInSelectEventPage from "@src/events/pages/CheckInSelectEventPage"
+}
+
+route CheckInScannerRoute { path: "/check-in/:eventId", to: CheckInScannerPage }
+page CheckInScannerPage {
+  authRequired: true,
+  component: import CheckInScannerPage from "@src/events/pages/CheckInScannerPage"
+}
+
+route EventEntryRoute { path: "/event/:eventId/entry", to: EventEntryPage }
+page EventEntryPage {
+  authRequired: true,
+  component: import EventEntryPage from "@src/events/pages/EventEntryPage"
+}
+
+route ResendTicketsRoute { path: "/resend-tickets", to: ResendTicketsPage }
+page ResendTicketsPage {
+  component: import ResendTicketsPage from "@src/events/pages/ResendTicketsPage"
+}
+
+route DownloadTicketsRoute { path: "/download-tickets/:token", to: DownloadTicketsPage }
+page DownloadTicketsPage {
+  component: import DownloadTicketsPage from "@src/events/pages/DownloadTicketsPage"
+}
+//#endregion

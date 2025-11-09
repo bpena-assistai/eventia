@@ -1,0 +1,362 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  email                     String?         @unique
+  username                  String?         @unique
+  isAdmin                   Boolean         @default(false)
+
+  paymentProcessorUserId    String?         @unique
+  lemonSqueezyCustomerPortalUrl String?     // You can delete this if you're not using Lemon Squeezy as your payments processor.
+  subscriptionStatus        String?         // 'active', 'cancel_at_period_end', 'past_due', 'deleted'
+  subscriptionPlan          String?         // 'hobby', 'pro'
+  datePaid                  DateTime?
+  credits                   Int             @default(3)
+
+  gptResponses              GptResponse[]
+  contactFormMessages       ContactFormMessage[]
+  tasks                     Task[]
+  files                     File[]
+  
+  // Event Management Relations
+  organizedEvents           Event[]         @relation("EventOrganizer")
+  purchasedOrders           Order[]         @relation("OrderBuyer")
+  tickets                   Ticket[]        @relation("TicketOwner")
+  checkedInTickets          Ticket[]        @relation("TicketCheckedInBy")
+  checkIns                  CheckIn[]       @relation("CheckInStaff")
+  collaboratedEvents        EventCollaborator[]
+}
+
+model GptResponse {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+  updatedAt                 DateTime        @updatedAt
+
+  user                      User            @relation(fields: [userId], references: [id])
+  userId                    String
+
+  content                   String
+}
+
+model Task {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id])
+  userId                    String
+
+  description               String
+  time                      String          @default("1")
+  isDone                    Boolean         @default(false)
+}
+
+model File {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id])
+  userId                    String
+
+  name                      String
+  type                      String
+  key                       String
+  uploadUrl                 String
+}
+
+model DailyStats {
+  id                               Int             @id @default(autoincrement())
+  date                             DateTime        @default(now()) @unique
+
+  totalViews                       Int             @default(0)
+  prevDayViewsChangePercent        String          @default("0")
+  userCount                        Int             @default(0)
+  paidUserCount                    Int             @default(0)
+  userDelta                        Int             @default(0)
+  paidUserDelta                    Int             @default(0)
+  totalRevenue                     Float           @default(0)
+  totalProfit                      Float           @default(0)
+
+  sources                          PageViewSource[]
+}
+
+model PageViewSource {
+  @@id([date, name])
+  name                     String
+  date                     DateTime        @default(now())
+
+  dailyStats               DailyStats?     @relation(fields: [dailyStatsId], references: [id])
+  dailyStatsId             Int?
+
+  visitors                 Int
+}
+
+model Logs {
+  id                       Int             @id @default(autoincrement())
+  createdAt                DateTime        @default(now())
+
+  message                  String
+  level                    String
+}
+
+model ContactFormMessage {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id])
+  userId                    String
+
+  content                   String
+  isRead                    Boolean         @default(false)
+  repliedAt                 DateTime?
+}
+
+//#region Event Management Models
+
+model Event {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  // Relación con organizador
+  organizerId       String
+  organizer         User        @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  
+  // Información básica
+  name              String
+  slug              String      @unique // URL pública única (e.g., "summer-festival-2024")
+  description       String?     @db.Text
+  shortDescription  String?     // Para previews
+  
+  // Fechas
+  startDate         DateTime
+  endDate           DateTime?
+  timezone          String      @default("UTC")
+  
+  // Ubicación
+  isOnline          Boolean     @default(false)
+  locationName      String?     // Nombre del lugar
+  address           String?
+  city              String?
+  country           String?
+  latitude          Float?
+  longitude         Float?
+  onlineUrl         String?     // URL para eventos virtuales
+  
+  // Imágenes
+  flyerUrl          String?
+  bannerUrl         String?
+  galleryUrls       String[]    // Array de URLs de imágenes
+  
+  // Estado y configuración
+  status            String      @default("draft") // 'draft' | 'published' | 'cancelled' | 'completed'
+  isPublic          Boolean     @default(true)
+  requireRegistration Boolean  @default(false)
+  maxCapacity       Int?       // Capacidad máxima total
+  
+  // Metadata
+  tags              String[]
+  category          String?
+  
+  // Relaciones
+  ticketTypes       TicketType[]
+  orders            Order[]
+  tickets           Ticket[]
+  collaborators     EventCollaborator[]
+  
+  @@index([organizerId])
+  @@index([slug])
+  @@index([status])
+  @@index([startDate])
+}
+
+model TicketType {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  // Relación con evento
+  eventId           String
+  event             Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  
+  // Información
+  name              String      // "General", "VIP", "Early Bird"
+  description       String?
+  
+  // Precio (en centavos para evitar problemas de precisión)
+  price             Int         @default(0) // 0 = gratis
+  
+  // Cantidad
+  quantityAvailable Int?        // null = ilimitado
+  quantitySold      Int         @default(0)
+  quantityReserved  Int         @default(0) // Para órdenes pendientes
+  
+  // Ventana de venta
+  saleStartDate     DateTime?
+  saleEndDate       DateTime?
+  
+  // Límites por orden
+  maxPerOrder       Int?        // null = sin límite
+  minPerOrder       Int         @default(1)
+  
+  // Estado
+  isActive          Boolean     @default(true)
+  
+  // Relaciones
+  tickets           Ticket[]
+  orderItems        OrderItem[]
+  
+  @@index([eventId])
+  @@index([isActive])
+}
+
+model Order {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  // Relaciones
+  buyerId           String?     // null si compra sin cuenta
+  buyer             User?       @relation("OrderBuyer", fields: [buyerId], references: [id])
+  eventId           String
+  event             Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  
+  // Identificación
+  orderNumber       String      @unique // "ORD-2024-001"
+  
+  // Monto
+  totalAmount       Int         // En centavos
+  currency          String      @default("usd")
+  
+  // Estado de pago
+  paymentStatus     String      @default("pending") // 'pending' | 'paid' | 'failed' | 'refunded' | 'partially_refunded'
+  
+  // Stripe
+  stripeSessionId   String?     @unique
+  stripePaymentIntentId String?
+  
+  // Datos del comprador (pueden diferir del User si compra sin cuenta)
+  buyerEmail        String
+  buyerName         String?
+  buyerPhone        String?
+  
+  // Relaciones
+  orderItems        OrderItem[]
+  tickets           Ticket[]
+  
+  @@index([buyerId])
+  @@index([eventId])
+  @@index([orderNumber])
+  @@index([paymentStatus])
+  @@index([stripeSessionId])
+}
+
+model OrderItem {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  
+  // Relaciones
+  orderId           String
+  order             Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketTypeId      String
+  ticketType        TicketType  @relation(fields: [ticketTypeId], references: [id])
+  
+  // Cantidad y precio
+  quantity          Int
+  unitPrice         Int         // Precio al momento de la compra (en centavos)
+  subtotal          Int         // quantity * unitPrice
+  
+  @@index([orderId])
+  @@index([ticketTypeId])
+}
+
+model Ticket {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  
+  // Relaciones
+  ownerId           String?     // null si fue regalado
+  owner             User?       @relation("TicketOwner", fields: [ownerId], references: [id])
+  orderId           String
+  order             Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketTypeId      String
+  ticketType        TicketType  @relation(fields: [ticketTypeId], references: [id])
+  eventId           String      // Denormalizado para acceso rápido
+  event             Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  
+  // Identificación
+  ticketNumber      String      @unique // "TKT-2024-001"
+  qrCode            String      @unique // UUID único para escaneo
+  
+  // Estado
+  status            String      @default("valid") // 'valid' | 'used' | 'cancelled' | 'refunded'
+  
+  // Información del asistente (puede diferir del owner para regalos)
+  attendeeName      String?
+  attendeeEmail     String?
+  attendeePhone     String?
+  
+  // Check-in
+  checkedInAt       DateTime?
+  checkedInById     String?     // Staff que hizo el check-in
+  checkedInBy       User?       @relation("TicketCheckedInBy", fields: [checkedInById], references: [id])
+  
+  // Relaciones
+  checkIns          CheckIn[]
+  
+  @@index([ownerId])
+  @@index([orderId])
+  @@index([eventId])
+  @@index([qrCode])
+  @@index([status])
+  @@index([ticketNumber])
+}
+
+model CheckIn {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  
+  // Relaciones
+  ticketId          String
+  ticket            Ticket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  staffId           String
+  staff             User        @relation("CheckInStaff", fields: [staffId], references: [id])
+  
+  // Información adicional
+  location          String?     // "Puerta Principal", "Entrada VIP"
+  notes             String?
+  deviceInfo        String?    // Info del dispositivo usado para escanear
+  
+  @@index([ticketId])
+  @@index([staffId])
+  @@index([createdAt])
+}
+
+model EventCollaborator {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  
+  // Relaciones
+  eventId           String
+  event             Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Permisos (por ahora solo existe/no existe, pero podemos expandir)
+  role              String      @default("collaborator") // "collaborator" | "admin" (futuro)
+  
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@index([userId])
+}
+
+//#endregion
